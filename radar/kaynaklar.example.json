@@ -1,0 +1,9 @@
+{
+  "YouTube Policy": [
+    {"ad": "YouTube Official Blog", "url": "https://blog.youtube/rss/"},
+    {"ad": "Creator Insider", "url": "https://www.youtube.com/feeds/videos.xml?channel_id=UCGg-UqjRgzhYDPJMr-9HXCg"},
+    {"ad": "Channel Monetization Policies", "url": "https://support.google.com/youtube/answer/1311392?hl=en", "tip": "sayfa"},
+    {"ad": "Ad Guideline Updates", "url": "https://support.google.com/youtube/answer/9725604?hl=en", "tip": "sayfa"},
+    {"ad": "Community Guidelines Updates", "url": "https://support.google.com/youtube/answer/9288567?hl=en", "tip": "sayfa"}
+  ]
+}

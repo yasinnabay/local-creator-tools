@@ -1,0 +1,5 @@
+{
+  "nvidia_key": "nvapi-YOUR_NVIDIA_KEY",
+  "model": "nvidia/nemotron-3-ultra-550b-a55b",
+  "allowed_origins": []
+}

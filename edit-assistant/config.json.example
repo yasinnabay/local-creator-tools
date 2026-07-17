@@ -1,0 +1,7 @@
+{
+  "assemblyai_key": "YOUR_ASSEMBLYAI_KEY",
+  "nvidia_key": "nvapi-YOUR_NVIDIA_KEY",
+  "model": "nvidia/nemotron-3-ultra-550b-a55b",
+  "yedek_model": "z-ai/glm-5.2",
+  "allowed_origins": []
+}

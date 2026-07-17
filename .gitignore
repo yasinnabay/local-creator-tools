@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+config.json
+jobs.json
+items.json
+sayfalar.json
+server.log
+venv/
+.DS_Store

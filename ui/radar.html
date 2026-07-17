@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Radar</title>
+<style>
+body{font-family:system-ui;max-width:820px;margin:24px auto;padding:0 16px;background:#111;color:#eee}
+input,select,button{font:inherit;padding:7px 10px;border-radius:8px;border:1px solid #444;background:#1c1c1c;color:#eee}
+button{cursor:pointer}.acc{background:#2563eb;border-color:#2563eb;color:#fff}
+.item{border-bottom:1px solid #333;padding:10px 0}.sub{color:#999;font-size:13px}
+a{color:#eee}.dot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#2563eb;margin-right:6px}
+.chips button{margin-right:6px;margin-bottom:6px}
+details{margin:10px 0}summary{cursor:pointer;color:#999}
+.row{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+</style>
+</head>
+<body>
+<h2>Radar <span class="sub" id="st">connecting…</span></h2>
+<div class="chips" id="chips"></div>
+<div class="sub" id="meta"></div>
+<div class="row">
+  <button onclick="markAll()">Mark all read</button>
+  <button class="acc" onclick="refresh()">Scan now</button>
+</div>
+<details><summary>+ Add source (RSS or page watch)</summary>
+  <div class="row">
+    <input id="topic" placeholder="Topic (e.g. YouTube Policy)">
+    <input id="name" placeholder="Source name (optional)">
+    <select id="type"><option value="rss">RSS/Atom feed</option><option value="sayfa">Page watch</option></select>
+    <input id="src" placeholder="https://…" style="flex:1;min-width:200px">
+    <button class="acc" onclick="addSource()">Add</button>
+  </div>
+  <p class="sub">A YouTube channel feed: youtube.com/feeds/videos.xml?channel_id=CHANNEL_ID. Page watch is for pages with no feed (e.g. policy pages): you get a diff item when the content changes.</p>
+</details>
+<div id="items"></div>
+<script>
+const S="http://127.0.0.1:8767";let topic="";let data=null;
+async function refresh(){await fetch(S+"/yenile",{method:"POST"});poll();}
+async function markAll(){await fetch(S+"/okundu",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(topic?{hepsi:true,konu:topic}:{hepsi:true})});poll();}
+async function markOne(id){await fetch(S+"/okundu",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ids:[id]})});poll();}
+async function del(id){if(confirm("Delete this item?")){await fetch(S+"/sil",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ids:[id]})});poll();}}
+async function addSource(){
+  const konu=document.getElementById("topic").value.trim(),url=document.getElementById("src").value.trim();
+  if(!konu||!url)return alert("Topic and URL required");
+  const r=await(await fetch(S+"/kaynak-ekle",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({konu,url,ad:document.getElementById("name").value.trim(),tip:document.getElementById("type").value})})).json();
+  alert(r.hata||"Source added");poll();
+}
+function setTopic(k){topic=topic===k?"":k;render();}
+function render(){
+  if(!data)return;
+  document.getElementById("chips").innerHTML=
+    `<button class="${topic===""?"acc":""}" onclick="setTopic('')">All</button>`+
+    (data.konular||[]).map(k=>`<button class="${topic===k.ad?"acc":""}" onclick="setTopic('${k.ad.replace(/'/g,"\\'")}')">${k.ad}${k.okunmamis?" ("+k.okunmamis+")":""}</button>`).join("");
+  const items=(data.items||[]).filter(x=>!topic||x.konu===topic);
+  document.getElementById("meta").textContent=(data.taraniyor?"scanning… · ":"")+items.filter(x=>!x.okundu).length+" unread"+(data.hata?" · source errors: "+data.hata:"");
+  document.getElementById("items").innerHTML=items.map(x=>`<div class="item">
+    <div class="sub">${x.okundu?"":'<span class="dot"></span>'}<b>${x.konu}</b> · ${x.kaynak} · ${(x.tarih||"").slice(0,10)}</div>
+    <a href="${x.link}" target="_blank" rel="noopener"><b>${(x.baslik||"").replace(/</g,"&lt;")}</b> ↗</a>
+    <div class="sub">${((x.ozet_tr||x.ozet||"").slice(0,300)).replace(/</g,"&lt;")}</div>
+    <div style="margin-top:4px">${x.okundu?"":`<button onclick="markOne('${x.id}')">Read</button>`} <button onclick="del('${x.id}')">Delete</button></div>
+  </div>`).join("")||'<p class="sub">Nothing yet. Hit "Scan now" or add a source.</p>';
+}
+async function poll(){
+  try{data=await(await fetch(S+"/items")).json();
+    document.getElementById("st").textContent="● online";render();
+  }catch(e){document.getElementById("st").textContent="○ server offline (python3 radar/server.py)";}
+}
+poll();setInterval(poll,5000);
+</script>
+</body>
+</html>

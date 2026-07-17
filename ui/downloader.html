@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Downloader</title>
+<style>
+body{font-family:system-ui;max-width:760px;margin:24px auto;padding:0 16px;background:#111;color:#eee}
+input,select,button{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid #444;background:#1c1c1c;color:#eee}
+input[type=text]{width:100%;box-sizing:border-box;margin-bottom:8px}
+button{cursor:pointer}.acc{background:#2563eb;border-color:#2563eb;color:#fff}
+.job{border-bottom:1px solid #333;padding:10px 0}.sub{color:#999;font-size:13px}
+.bar{height:5px;background:#333;border-radius:3px;margin-top:6px}.bar>i{display:block;height:100%;background:#2563eb;border-radius:3px}
+video,audio{width:100%;margin-top:8px;border-radius:8px}
+pre{white-space:pre-wrap;background:#1c1c1c;padding:10px;border-radius:8px;max-height:280px;overflow:auto}
+.err{color:#f87171}
+</style>
+</head>
+<body>
+<h2>Downloader <span class="sub" id="st">connecting…</span></h2>
+<input type="text" id="url" placeholder="https://…  (YouTube / Instagram / TikTok / X)">
+<select id="tur">
+  <option value="video">Video (mp4)</option>
+  <option value="ses">Audio (m4a)</option>
+  <option value="transkript">Transcript</option>
+  <option value="transkript-zamanli">Transcript (timestamped)</option>
+</select>
+<button class="acc" onclick="submitJob()">Download</button>
+<div id="jobs"></div>
+<script>
+const S="http://127.0.0.1:8765";let open_={};
+async function submitJob(){
+  const url=document.getElementById("url").value.trim();
+  if(!/^https?:/.test(url))return alert("Paste a valid link");
+  await fetch(S+"/job",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url,tur:document.getElementById("tur").value})});
+  document.getElementById("url").value="";poll();
+}
+async function del(id){if(confirm("Delete record and file?")){await fetch(S+"/sil",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ids:[id]})});poll();}}
+async function cancel(id){await fetch(S+"/iptal/"+id,{method:"POST"});poll();}
+async function toggle(id,kind){
+  if(open_[id]&&open_[id].kind===kind){delete open_[id];return render(window._jobs);}
+  if(kind==="text"){const d=await(await fetch(S+"/icerik/"+id)).json();open_[id]={kind,text:d.metin||d.hata};}
+  else open_[id]={kind};
+  render(window._jobs);
+}
+function render(jobs){
+  window._jobs=jobs;
+  document.getElementById("jobs").innerHTML=(jobs||[]).map(j=>{
+    const run=j.durum==="çalışıyor"||j.durum==="kuyrukta";
+    const media=j.tur==="video"||j.tur==="ses", text=j.tur.startsWith("transkript");
+    const o=open_[j.id];let panel="";
+    if(o&&o.kind==="media")panel=j.tur==="video"?`<video controls src="${S}/media/${j.id}"></video>`:`<audio controls src="${S}/media/${j.id}"></audio>`;
+    if(o&&o.kind==="text")panel=`<pre>${(o.text||"").replace(/</g,"&lt;")}</pre>`;
+    return `<div class="job"><b>${(j.baslik||j.url||"").replace(/</g,"&lt;")}</b>
+      <div class="sub">${j.tur} · ${j.durum}${run&&j.yuzde?" · "+Math.round(j.yuzde)+"%":""} ${j.asama||""}
+      ${j.hata?`<span class="err">${j.hata.replace(/</g,"&lt;")}</span>`:""}</div>
+      ${run?`<div class="bar"><i style="width:${Math.max(2,j.yuzde||0)}%"></i></div>`:""}
+      <div style="margin-top:6px">
+        ${j.durum==="bitti"&&j.dosya&&media?`<button onclick="toggle('${j.id}','media')">${o&&o.kind==="media"?"Close":"Play"}</button>`:""}
+        ${j.durum==="bitti"&&j.dosya&&text?`<button onclick="toggle('${j.id}','text')">${o&&o.kind==="text"?"Close":"View text"}</button>`:""}
+        ${j.durum==="bitti"&&j.dosya?`<a href="${S}/file/${j.id}"><button>Save</button></a>`:""}
+        ${run?`<button onclick="cancel('${j.id}')">Cancel</button>`:`<button onclick="del('${j.id}')">Delete</button>`}
+      </div>${panel}</div>`;
+  }).join("")||'<p class="sub">No downloads yet.</p>';
+}
+async function poll(){
+  try{
+    const h=await(await fetch(S+"/health")).json();
+    document.getElementById("st").textContent=`● online (yt-dlp:${h.ytdlp?"✓":"✗"} ffmpeg:${h.ffmpeg?"✓":"✗"} whisper:${h.whisper?"✓":"✗"})`;
+    render(await(await fetch(S+"/jobs")).json());
+  }catch(e){document.getElementById("st").textContent="○ server offline (python3 downloader/server.py)";}
+}
+poll();setInterval(poll,2000);
+</script>
+</body>
+</html>

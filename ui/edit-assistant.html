@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Edit Assistant</title>
+<style>
+body{font-family:system-ui;max-width:900px;margin:24px auto;padding:0 16px;background:#111;color:#eee}
+input,button{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid #444;background:#1c1c1c;color:#eee}
+button{cursor:pointer}.acc{background:#2563eb;border-color:#2563eb;color:#fff}
+.job{border-bottom:1px solid #333;padding:10px 0}.sub{color:#999;font-size:13px}
+.bar{height:5px;background:#333;border-radius:3px;margin-top:6px}.bar>i{display:block;height:100%;background:#2563eb;border-radius:3px}
+table{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}
+th,td{border:1px solid #333;padding:6px 8px;text-align:left;vertical-align:top}
+th{background:#1c1c1c}.err{color:#f87171}
+pre{white-space:pre-wrap;background:#1c1c1c;padding:10px;border-radius:8px;max-height:280px;overflow:auto}
+</style>
+</head>
+<body>
+<h2>Edit Assistant <span class="sub" id="st">connecting…</span></h2>
+<p class="sub">Upload a voice track or video. You get a time-coded edit plan: technique per sentence, b-roll search terms, on-screen text, sound cues.</p>
+<input type="file" id="f" accept="audio/*,video/*">
+<button class="acc" onclick="submitJob()">Create edit plan</button>
+<div id="jobs"></div>
+<script>
+const S="http://127.0.0.1:8766";let open_={};
+async function submitJob(){
+  const f=document.getElementById("f").files[0];
+  if(!f)return alert("Choose an audio/video file");
+  await fetch(S+"/job",{method:"POST",headers:{"X-Dosya-Adi":encodeURIComponent(f.name)},body:f});
+  document.getElementById("f").value="";poll();
+}
+async function del(id){if(confirm("Delete this analysis?")){await fetch(S+"/sil",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ids:[id]})});delete open_[id];poll();}}
+async function toggle(id,kind){
+  if(open_[id]&&open_[id].kind===kind){delete open_[id];return render(window._jobs);}
+  const d=await(await fetch(S+"/kurgu/"+id)).json();
+  open_[id]={kind,kurgu:d.kurgu||[],transkript:d.transkript||""};
+  render(window._jobs);
+}
+function table(k){
+  return `<table><tr><th>Time</th><th>Sentence</th><th>Technique</th><th>B-roll search</th></tr>`+k.map(x=>
+    `<tr><td>${x.baslangic}<br>${x.bitis}</td><td>${(x.soylenen||"").replace(/</g,"&lt;")}</td>
+     <td><b>#${x.teknik_no}</b> ${(x.teknik||"").replace(/</g,"&lt;")}${x.metin_overlay?`<div class="sub">Text: <b>${x.metin_overlay.replace(/</g,"&lt;")}</b></div>`:""}${x.ses_efekti?`<div class="sub">Sound: ${x.ses_efekti.replace(/</g,"&lt;")}</div>`:""}</td>
+     <td class="sub">${(x.broll_arama||"").replace(/</g,"&lt;")}</td></tr>`).join("")+`</table>`;
+}
+function render(jobs){
+  window._jobs=jobs;
+  document.getElementById("jobs").innerHTML=(jobs||[]).map(j=>{
+    const run=j.durum==="çalışıyor"||j.durum==="kuyrukta";const o=open_[j.id];let panel="";
+    if(o&&o.kind==="plan")panel=table(o.kurgu);
+    if(o&&o.kind==="text")panel=`<pre>${(o.transkript||"").replace(/</g,"&lt;")}</pre>`;
+    return `<div class="job"><b>${(j.dosya_adi||"audio").replace(/</g,"&lt;")}</b>
+      <div class="sub">${j.cumle_sayisi?j.cumle_sayisi+" sentences · ":""}${j.durum}${run&&j.yuzde?" · "+Math.round(j.yuzde)+"%":""} ${j.asama||""}
+      ${j.hata?`<span class="err">${j.hata.replace(/</g,"&lt;")}</span>`:""}</div>
+      ${run?`<div class="bar"><i style="width:${Math.max(2,j.yuzde||0)}%"></i></div>`:""}
+      <div style="margin-top:6px">
+        ${j.durum==="bitti"?`<button onclick="toggle('${j.id}','plan')">${o&&o.kind==="plan"?"Close":"Edit plan"}</button>
+        <button onclick="toggle('${j.id}','text')">${o&&o.kind==="text"?"Close":"Transcript"}</button>
+        <a href="${S}/indir/${j.id}?format=md"><button>Markdown</button></a>
+        <a href="${S}/indir/${j.id}?format=json"><button>JSON</button></a>`:""}
+        ${!run?`<button onclick="del('${j.id}')">Delete</button>`:""}
+      </div>${panel}</div>`;
+  }).join("")||'<p class="sub">No analyses yet.</p>';
+}
+async function poll(){
+  try{
+    const h=await(await fetch(S+"/health")).json();
+    document.getElementById("st").textContent=`● online (model: ${(h.model||"").split("/").pop()})`;
+    render(await(await fetch(S+"/jobs")).json());
+  }catch(e){document.getElementById("st").textContent="○ server offline (python3 edit-assistant/server.py)";}
+}
+poll();setInterval(poll,2000);
+</script>
+</body>
+</html>
